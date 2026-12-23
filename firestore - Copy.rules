@@ -1,0 +1,35 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper: is the requester an admin?
+    function isAdmin() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin";
+    }
+
+    // users collection: a user can read/write only their own profile;
+    // admins can read any profile (needed for viewing applicant details)
+    match /users/{userId} {
+      allow read: if request.auth != null && (request.auth.uid == userId || isAdmin());
+      allow create: if request.auth != null && request.auth.uid == userId;
+      allow update: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // drives collection: any logged-in user can read; only admins can write
+    match /drives/{driveId} {
+      allow read: if request.auth != null;
+      allow create, update, delete: if request.auth != null && isAdmin();
+    }
+
+    // applications collection: students can create their own application
+    // and read their own; admins can read/update all
+    match /applications/{appId} {
+      allow read: if request.auth != null &&
+        (resource.data.studentId == request.auth.uid || isAdmin());
+      allow create: if request.auth != null &&
+        request.resource.data.studentId == request.auth.uid;
+      allow update: if request.auth != null && isAdmin();
+    }
+  }
+}
